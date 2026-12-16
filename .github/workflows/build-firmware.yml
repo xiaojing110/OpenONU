@@ -74,6 +74,12 @@ jobs:
       - name: Update, patch, and install feeds
         run: |
           ./scripts/feeds update -a
+          # The passwall_* feeds are listed first in feeds.conf.default and own
+          # these packages. Drop the older OpenWrt feed copies so the build can
+          # never pick them (xray-tproxy and dae-geoip keep their dependencies,
+          # they resolve to the passwall copies instead).
+          rm -rf feeds/packages/net/{xray-core,v2ray-geodata,sing-box,chinadns-ng,dns2socks,hysteria,ipt2socks,microsocks,naiveproxy,shadowsocks-rust,shadowsocksr-libev,simple-obfs,tcping,v2ray-plugin,xray-plugin,geoview,shadow-tls,smartdns}
+          rm -rf feeds/luci/applications/luci-app-passwall
           python3 scripts/patch-feeds.py --strict
           ./scripts/feeds update -i
           ./scripts/feeds install -a
@@ -116,6 +122,12 @@ jobs:
           for dev in ${{ matrix.devices }}; do
             grep -q "^CONFIG_TARGET_DEVICE_airoha_${{ matrix.subtarget }}_DEVICE_${dev}=y$" .config
           done
+
+          # Passwall comes from the two feeds pinned first in feeds.conf.default.
+          # A dropped symbol here means the feed clone/install did not happen.
+          grep -q '^CONFIG_PACKAGE_luci-app-passwall=y$' .config
+          grep -q '^CONFIG_PACKAGE_xray-core=y$' .config
+          grep -q '^CONFIG_PACKAGE_sing-box=y$' .config
 
           echo "=== Verified enabled profiles ==="
           grep "^CONFIG_TARGET_DEVICE_airoha_${{ matrix.subtarget }}_DEVICE_.*=y$" .config

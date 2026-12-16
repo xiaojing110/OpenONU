@@ -130,6 +130,7 @@ Native **Linux `7.4-rc6`** support for the Realtek RTL9617C (Taurus) quad-core A
 - **OpenONU Frosted-Glass Web UI (`luci-theme-openonu`)**: Default theme on first boot (`/luci-static/openonu`, Simplified Chinese + HTTPS), pop-out frosted-glass (`backdrop-filter: blur(34px)`) tabbed module drawer, instant global search (`Ctrl / Cmd + K`), and one-click dark/light toggle.
 - **FullCone NAT & Flowtable Coexistence**: `fullconenat-nft` (O(1) hashed tuple table + batched GC) + `libnftnl` + `nftables` + `firewall4` LuCI toggles with automatic bypass for policy-marked traffic and virtual tunnels (`tun*`/`utun*`/`tap*`/`dae*`) so normal LAN/WAN traffic preserves full hardware offload.
 - **DAE `v2.1.3` eBPF Traffic Routing Engine**: Built from official source with `dae-geoip` & `dae-geosite`; kernel compiled with full `DEBUG_INFO_BTF`, `BPF_EVENTS`, `KPROBES`, `CGROUP_BPF`, and `XDP_SOCKETS`.
+- **Passwall (nftables TPROXY)**: `luci-app-passwall` built from the `Openwrt-Passwall` feeds, which are pinned first in `feeds.conf.default` so their `xray-core` / `sing-box` / `v2ray-geodata` (and the other proxy cores) replace the stale OpenWrt feed copies. Only the nftables backend is selected; the **Xray + sing-box** cores, geo data and the Simplified Chinese UI ship by default. The Rust-based cores (`INCLUDE_Shadowsocks_Rust_Client` and friends) stay off to keep the FIT image small — enable them in `configs/common.config` when flash allows. Marked/TPROXY traffic bypasses the flowtable (see the firewall4 patches), so plain LAN/WAN traffic keeps Airoha PPE hardware offload.
 - **USB 3.0 Storage & Samba 4 NAS**: `kmod-usb3`, UASP (`kmod-usb-storage-uas`), in-kernel `ntfs3` / `exfat` / `ext4` / `vfat` (UTF-8), `block-mount`, **Samba 4** (`luci-app-samba4`), `wsdd2`, and `luci-app-hd-idle`.
 - **WireGuard & Tailscale Mesh Networking**: In-kernel WireGuard (`kmod-wireguard`, `wireguard-tools`, `luci-proto-wireguard`, `qrencode` QR code in LuCI) and **Tailscale** (`kmod-tun` + `tailscale`).
 
@@ -221,6 +222,12 @@ sudo apt-get update && sudo apt-get install -y \
 ./scripts/feeds update -a
 python3 scripts/patch-feeds.py --strict
 ./scripts/feeds update -i
+./scripts/feeds install -a
+
+# 2b. Reusing an existing checkout? The passwall_* feeds are listed first in
+#     feeds.conf.default, so their xray-core / sing-box / v2ray-geodata replace
+#     the OpenWrt feed copies. Drop the ones installed before that change:
+rm -rf package/feeds/packages/{xray-core,sing-box,v2ray-geodata,chinadns-ng,dns2socks,hysteria,ipt2socks,microsocks,naiveproxy,shadowsocks-rust,shadowsocksr-libev,simple-obfs,tcping,v2ray-plugin,xray-plugin,geoview,shadow-tls,smartdns}
 ./scripts/feeds install -a
 
 # 3a. Airoha AN7581/AN7583 — Linux 7.4-rc6 (omit kernel-7.4.config for Linux 6.18.66 LTS)

@@ -102,7 +102,11 @@ capture_npu_state() {
 	write_command "$directory/ppe-summary.txt" \
 		awk '/^[0-9a-fA-F]+ / { count[$2]++ } END { printf "UNB=%u\nBND=%u\nFIN=%u\nTOTAL=%u\n", count["UNB"], count["BND"], count["FIN"], count["UNB"] + count["BND"] + count["FIN"] }' \
 		/sys/kernel/debug/ppe/entries
+	# The flowtable is what attaches the NPU: without one npu_attached stays 0.
+	write_command "$directory/flowtables.txt" nft list flowtables
 	write_command "$directory/flowtable.txt" nft list flowtable inet fw4 ft
+	write_command "$directory/flowtable-bridge.txt" \
+		nft list flowtable bridge fw4 fb
 	{
 		printf '# command: dmesg | grep -Ei airoha-npu|mailbox|ppe\n'
 		dmesg | grep -Ei 'airoha-npu|mailbox|ppe' || true

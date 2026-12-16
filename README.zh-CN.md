@@ -127,6 +127,7 @@
 - **OpenONU 定制毛玻璃主题（`luci-theme-openonu`）**：刷机首次启动默认启用（`/luci-static/openonu`，默认简体中文 + HTTPS），具备弹出式磨砂（`backdrop-filter: blur(34px)`）选项卡模块管理、`Ctrl / ⌘ + K` 中英文全局秒搜与亮/暗双模一键无闪烁切换。
 - **FullCone NAT 与流表旁路共存**：升级版 `fullconenat-nft`（O(1) 哈希表 + 批量 GC）+ `libnftnl` + `nftables` + `firewall4` LuCI 开关；`firewall4` 自动对策略标记流量与虚拟隧道接口（`tun*`/`utun*`/`tap*`/`dae*`）绕过硬件流表，普通直连流量满速保留硬件卸载。
 - **DAE `v2.1.3` eBPF 流量路由与策略分流引擎**：官方源码编译并附带 `dae-geoip` / `dae-geosite`，双平台内核均完整启用 `DEBUG_INFO_BTF`、`BPF_EVENTS`、`KPROBES`、`CGROUP_BPF`、`XDP_SOCKETS`。
+- **Passwall（nftables TPROXY）**：内置 `luci-app-passwall`，源码来自 `Openwrt-Passwall` 两个 feed（已固定在 `feeds.conf.default` 最前面，使其 `xray-core` / `sing-box` / `v2ray-geodata` 等内核包覆盖 OpenWrt 官方源里的旧版本）。只启用 nftables 后端；默认带 **Xray + sing-box** 双内核、Geo 数据与简体中文界面。`INCLUDE_Shadowsocks_Rust_Client` 等 Rust / 传统内核默认关闭以控制 FIT 体积，flash 富余时可在 `configs/common.config` 打开。被标记 / TPROXY 的流量会绕过流表（见 firewall4 补丁），普通 LAN/WAN 正向流量仍走 Airoha PPE 硬件卸载。
 - **满速 USB 3.0 存储与 Samba 4 共享**：内置 `kmod-usb3`、UASP（`kmod-usb-storage-uas`）、内核原生 `ntfs3` / `exfat` / `ext4` / `vfat`（UTF-8）、LuCI 挂载点、**Samba 4**（`luci-app-samba4`）、`wsdd2` 与 `luci-app-hd-idle`。
 - **WireGuard & Tailscale 异地组网**：内置内核态 WireGuard（`kmod-wireguard`、`wireguard-tools`、`luci-proto-wireguard` 及 LuCI `qrencode` 二维码）与 **Tailscale**（`kmod-tun` + `tailscale`）。
 
@@ -216,6 +217,11 @@ sudo apt-get update && sudo apt-get install -y \
 ./scripts/feeds update -a
 python3 scripts/patch-feeds.py --strict
 ./scripts/feeds update -i
+./scripts/feeds install -a
+
+# 2b. 复用已有源码树时：passwall_* 两个 feed 已放在 feeds.conf.default 最前面，
+#     其 xray-core / sing-box / v2ray-geodata 会取代官方源版本；需清掉之前装的旧副本：
+rm -rf package/feeds/packages/{xray-core,sing-box,v2ray-geodata,chinadns-ng,dns2socks,hysteria,ipt2socks,microsocks,naiveproxy,shadowsocks-rust,shadowsocksr-libev,simple-obfs,tcping,v2ray-plugin,xray-plugin,geoview,shadow-tls,smartdns}
 ./scripts/feeds install -a
 
 # 3a. Airoha AN7581/AN7583 — Linux 7.4-rc6（去掉 kernel-7.4.config 可编译 Linux 6.18.66 LTS）

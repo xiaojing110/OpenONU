@@ -1,0 +1,27 @@
+#!/bin/sh
+#
+# Turn on Airoha PPE/NPU hardware flow offloading by default.
+#
+# The PPE only attaches the NPU from the netfilter flowtable offload
+# callback: airoha_ppe_setup_tc_block_cb() calls airoha_ppe_offload_setup(),
+# which is what assigns eth->npu. With flow offloading disabled that path is
+# never taken, so eth->npu stays NULL and /sys/kernel/debug/ppe/config keeps
+# reporting "npu_attached: 0" even though the NPU firmware loaded and the
+# driver bound. All forwarding then runs in software on the Cortex-A53
+# cores.
+#
+# /etc/config/firewall is a conffile, so an image flashed over an older one
+# keeps a copy without these options. Set them here as well; the script is
+# removed once it has run, so a user who later disables offloading keeps
+# that choice.
+
+[ -x /sbin/uci ] || exit 0
+
+# Only touch the firewall config when the package generated it.
+uci -q get firewall.@defaults[0] >/dev/null 2>&1 || exit 0
+
+uci -q set firewall.@defaults[0].flow_offloading='1'
+uci -q set firewall.@defaults[0].flow_offloading_hw='1'
+uci -q commit firewall
+
+exit 0

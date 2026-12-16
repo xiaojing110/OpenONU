@@ -1,0 +1,166 @@
+name: Sync upstream
+
+# This repository is a fork of OpenONU/OpenONU and carries its own commits on
+# top (HG5582A board support, Passwall, NPU/hw-offload defaults, board-detect
+# fixes). Upstream updates are therefore *merged*, never rebased or reset, so
+# the fork's own commits survive every sync.
+#
+# When upstream touches a file the fork also changed, the merge stops and an
+# issue is opened with the conflicting paths; the fork is left untouched.
+
+on:
+  schedule:
+    # Daily at 03:00 UTC (11:00 Asia/Shanghai).
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      report_only:
+        description: 'Only report how far behind upstream the fork is (no merge, no push)'
+        type: boolean
+        default: false
+      trigger_build:
+        description: 'Start build-firmware.yml after a successful merge (pushes made with GITHUB_TOKEN do not trigger workflows)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: OpenONU/OpenONU
+  UPSTREAM_BRANCH: main
+
+jobs:
+  sync:
+    # Never run inside the upstream repository itself.
+    if: github.repository != 'OpenONU/OpenONU'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          # Full history is required to merge and to count commits.
+          fetch-depth: 0
+
+      - name: Merge upstream into fork
+        id: merge
+        env:
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+
+          git config user.name  'openonu-sync-bot'
+          git config user.email 'openonu-sync-bot@users.noreply.github.com'
+
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git fetch --no-tags --prune upstream "${UPSTREAM_BRANCH}"
+
+          if git merge-base --is-ancestor "upstream/${UPSTREAM_BRANCH}" HEAD; then
+            echo "up_to_date=true" >> "$GITHUB_OUTPUT"
+            echo "Fork already contains upstream/${UPSTREAM_BRANCH}; nothing to do."
+            exit 0
+          fi
+
+          BEHIND="$(git rev-list --count "HEAD..upstream/${UPSTREAM_BRANCH}")"
+          AHEAD="$(git rev-list --count "upstream/${UPSTREAM_BRANCH}..HEAD")"
+          echo "behind=${BEHIND}" >> "$GITHUB_OUTPUT"
+          echo "Fork is ${BEHIND} commit(s) behind and ${AHEAD} commit(s) ahead of upstream/${UPSTREAM_BRANCH}."
+
+          if [ "${{ inputs.report_only }}" = "true" ]; then
+            echo "report_only=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # A merge keeps the fork's commits; a reset would drop them.
+          if ! git merge --no-edit --no-ff "upstream/${UPSTREAM_BRANCH}"; then
+            git diff --name-only --diff-filter=U > /tmp/conflicts.txt || true
+            git merge --abort
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Upstream merge stopped on conflicts; see the opened issue."
+            exit 1
+          fi
+
+          git push origin "HEAD:${BRANCH}"
+          echo "merged=true" >> "$GITHUB_OUTPUT"
+          echo "Merged upstream/${UPSTREAM_BRANCH} into ${BRANCH}."
+
+      - name: Trigger firmware build
+        if: steps.merge.outputs.merged == 'true' && inputs.trigger_build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run build-firmware.yml \
+            --ref "${{ github.event.repository.default_branch }}"
+
+      - name: Publish conflict issue
+        if: failure() && steps.merge.outputs.conflict == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+
+          # Stable title so repeated runs keep commenting on one issue.
+          TITLE="Upstream sync conflict"
+          BODY="$(cat <<EOF
+          Attempt: $(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          Merging \`${UPSTREAM_REPO}:${UPSTREAM_BRANCH}\` into \`${BRANCH}\` stopped on
+          conflicts. The fork was **not** modified (the merge was aborted).
+
+          Conflicting paths:
+
+          $(sed 's/^/- `/; s/$/`/' /tmp/conflicts.txt)
+
+          Keep the fork's own changes and re-apply the upstream part by hand:
+
+          \`\`\`sh
+          git remote add upstream https://github.com/${UPSTREAM_REPO}.git   # once
+          git fetch upstream
+          git merge upstream/${UPSTREAM_BRANCH}
+          # resolve each file, then
+          git commit && git push origin ${BRANCH}
+          \`\`\`
+
+          \`git checkout --ours <path>\` keeps the fork version for a file,
+          \`--theirs\` takes the upstream version; re-apply the other side's
+          intent by hand afterwards.
+          EOF
+          )"
+
+          EXISTING="$(gh issue list --state open --search "$TITLE in:title" \
+            --json number --jq '.[0].number // empty')"
+
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body "$BODY"
+          else
+            gh issue create --title "$TITLE" --body "$BODY"
+          fi
+
+      - name: Summary
+        if: always()
+        env:
+          BEHIND: ${{ steps.merge.outputs.behind }}
+          MERGED: ${{ steps.merge.outputs.merged }}
+          CONFLICT: ${{ steps.merge.outputs.conflict }}
+        run: |
+          {
+            echo "### Upstream sync"
+            echo
+            if [ -n "${BEHIND:-}" ]; then
+              echo "- behind upstream: \`${BEHIND}\` commit(s)"
+            fi
+            if [ "${MERGED:-}" = "true" ]; then
+              echo "- result: merged and pushed"
+            elif [ "${CONFLICT:-}" = "true" ]; then
+              echo "- result: **conflict**, merge aborted, issue opened"
+            else
+              echo "- result: no action (up to date or report-only)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

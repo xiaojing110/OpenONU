@@ -241,6 +241,18 @@ make download -j8
 make -j"$(nproc)"
 ~~~
 
+### 4.3 与上游 `OpenONU/OpenONU` 同步（fork 维护）
+
+本树是 fork：HG5582A 板级支持、Passwall、NPU/硬件卸载默认值、board-detect 修复都是**叠加在上游之上的本地提交**，因此上游更新一律走 **merge**——不 rebase、不 reset、也不强推覆盖。
+
+- 工作流：[`.github/workflows/sync-upstream.yml`](.github/workflows/sync-upstream.yml)，每天 03:00 UTC 自动运行，也可手动触发（Actions → *Sync upstream* → *Run workflow*）。
+- 行为：拉取 `OpenONU/OpenONU:main`，判断本仓库落后多少提交，执行 `git merge --no-ff upstream/main` 后推送 merge 提交，本地提交全部保留。
+- 只看不并：手动触发时勾选 `report_only`，只输出落后/领先提交数，不改动分支。
+- 冲突时：merge 会被 `--abort` 回滚（不推送），并自动开一个 issue 列出冲突文件；本地 `git fetch upstream && git merge upstream/main` 解决后推送即可。
+- 用 `GITHUB_TOKEN` 的推送**不会**触发其它 workflow，所以同步后不会自动重编；需要时触发时勾选 `trigger_build`，或事后执行 `gh workflow run build-firmware.yml`。
+- 上游若改写历史（force push），merge 可能变成大 diff，推送前请先 review。
+- 仓库设置要求：**Settings → Actions → General → Workflow permissions** 需选 *Read and write*（否则 job 里声明的 `contents: write` 会被降级，推送报 403），且 fork 上已启用 Actions。
+
 ---
 
 ## 5. 致谢与开源协议

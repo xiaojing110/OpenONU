@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+/dts-v1/;
+
+/*
+ * FiberHome HG5582A board description.
+ *
+ * Derived from an7581-fiberhome-hg5382a.dts: identical AN7581 platform,
+ * 8-bit TSOP48 parallel NAND, the same FiberHome UBI volume layout and the
+ * same paged BOSA behind I2C0 @0x51 (UX3361 / UX3363 both bind through the
+ * generic "fiberhome,hg5x-bosa" fallback).
+ *
+ * Lines marked VERIFY are inherited from HG5382A and were not measured on a
+ * HG5582A board. If a LED, key or LAN port misbehaves, fix it here — nothing
+ * else in the image needs to change.
+ */
+
+/* Firmware reserves the first 2 MiB of DRAM. */
+/memreserve/ 0x80000000 0x200000;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+#include "an7581.dtsi"
+#include "an7581-fiberhome-ubi-parts.dtsi"
+
+/ {
+	model = "FiberHome HG5582A";
+	compatible = "fiberhome,hg5582a", "airoha,an7581", "airoha,en7581";
+
+	aliases {
+		/* OpenWrt diag state controls the power LED. */
+		led-boot = &led_power_blue;
+		led-failsafe = &led_power_blue;
+		led-running = &led_power_blue;
+		led-upgrade = &led_power_blue;
+
+		serial0 = &uart1;
+	};
+
+	chosen {
+		/* fitblk locates the FIT-embedded read-only rootfs through this volume. */
+		rootdisk = <&ubi_fit>;
+		bootargs = "console=ttyS0,115200 earlycon";
+		stdout-path = "serial0:115200n8";
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x20000000>;
+	};
+
+	keys {
+		compatible = "gpio-keys";
+
+		/* VERIFY: HG5382A drives reset from GPIO35. */
+		key-reset {
+			label = "reset";
+			linux,code = <KEY_RESTART>;
+			gpios = <&en7581_pinctrl 35 GPIO_ACTIVE_LOW>;
+			debounce-interval = <60>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		/* VERIFY: active-low power LED on GPIO13. */
+		led_power_blue: led-0 {
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_POWER;
+			gpios = <&en7581_pinctrl 13 GPIO_ACTIVE_LOW>;
+		};
+
+		/* PON registration: O1-O3 fast blink, O4 slow blink, O5 steady. */
+		led-2 {
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_WAN;
+			gpios = <&en7581_pinctrl 14 GPIO_ACTIVE_LOW>;
+			linux,default-trigger = "pon0-registration";
+		};
+
+		/* LOS follows optical signal loss. */
+		led-3 {
+			color = <LED_COLOR_ID_RED>;
+			function = LED_FUNCTION_WAN;
+			gpios = <&en7581_pinctrl 16 GPIO_ACTIVE_LOW>;
+			linux,default-trigger = "pon0-los";
+		};
+
+		/* Internet / broadband, lit once the service GEM path is ready. */
+		led-internet {
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_WAN_ONLINE;
+			gpios = <&en7581_pinctrl 5 GPIO_ACTIVE_LOW>;
+			linux,default-trigger = "pon0-online";
+		};
+
+		/*
+		 * Four panel LAN LEDs, active low. VERIFY the GPIO numbers first:
+		 * on HG5585F this block is 43/44/45/46. If the LAN LEDs on this
+		 * board are wired straight to the PHY (no GPIO), delete these four
+		 * nodes — the 01_leds bindings then simply have nothing to attach.
+		 */
+		led-lan1 {
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_LAN;
+			function-enumerator = <1>;
+			gpios = <&en7581_pinctrl 43 GPIO_ACTIVE_LOW>;
+		};
+
+		led-lan2 {
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_LAN;
+			function-enumerator = <2>;
+			gpios = <&en7581_pinctrl 44 GPIO_ACTIVE_LOW>;
+		};
+
+		led-lan3 {
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_LAN;
+			function-enumerator = <3>;
+			gpios = <&en7581_pinctrl 45 GPIO_ACTIVE_LOW>;
+		};
+
+		led-lan4 {
+			color = <LED_COLOR_ID_BLUE>;
+			function = LED_FUNCTION_LAN;
+			function-enumerator = <4>;
+			gpios = <&en7581_pinctrl 46 GPIO_ACTIVE_LOW>;
+		};
+	};
+};
+
+&en7581_pinctrl {
+	/* GPIO0 starts at pin 13 on AN7581. */
+	gpio-ranges = <&en7581_pinctrl 0 13 50>;
+
+	pon_pins: pon-pins {
+		mux {
+			/* Leave GPIO38/TX_DISABLE under optical frontend control. */
+			function = "pon";
+			groups = "pon_tx_disable_gpio";
+		};
+	};
+
+	mdio_pins: mdio-pins {
+		mux {
+			function = "mdio";
+			groups = "mdio";
+		};
+	};
+
+	pnand_pins: pnand-pins {
+		mux {
+			/* Parallel NAND uses GPIO4-7 and GPIO30-42. */
+			function = "pnand";
+			groups = "pnand";
+		};
+	};
+};
+
+&{/soc} {
+	/* 8-bit TSOP48 parallel NAND: drop the SPI controller node. */
+	/delete-node/ spi@1fa10000;
+};
+
+&npu {
+	status = "okay";
+};
+
+&eth {
+	status = "okay";
+};
+
+&gdm1 {
+	/* The switch CPU port uses the board base MAC address. */
+	nvmem-cells = <&fiberhome_base_mac>;
+	nvmem-cell-names = "mac-address";
+	status = "okay";
+};
+
+&switch {
+	pinctrl-names = "default";
+	pinctrl-0 = <&mdio_pins>;
+	status = "okay";
+};
+
+&mdio {
+	/* VERIFY PHY address 7 / GPIO34 reset: HG5382A uses MaxLinear GPY211. */
+	gpy211: ethernet-phy@7 {
+		compatible = "maxlinear,gpy211",
+			     "ethernet-phy-ieee802.3-c45";
+		reg = <7>;
+		reset-gpios = <&en7581_pinctrl 34 GPIO_ACTIVE_LOW>;
+		reset-assert-us = <100000>;
+		reset-deassert-us = <100000>;
+	};
+};
+
+&eth_pcs {
+	/* HSGMII connects the external 2.5G LAN PHY. */
+	status = "okay";
+};
+
+&gdm4 {
+	/* External 2.5G port shares the factory base MAC. */
+	nvmem-cells = <&fiberhome_base_mac>;
+	nvmem-cell-names = "mac-address";
+	status = "okay";
+	phy-handle = <&gpy211>;
+	phy-mode = "2500base-x";
+	openwrt,netdev-name = "lan1";
+};
+
+/* Internal PHY2, PHY3 and PHY4 connect the remaining copper ports. */
+&gsw_port2 {
+	label = "lan2";
+	status = "okay";
+};
+
+&gsw_phy2 {
+	status = "okay";
+};
+
+&gsw_port3 {
+	label = "lan3";
+	status = "okay";
+};
+
+&gsw_phy3 {
+	status = "okay";
+};
+
+&gsw_port4 {
+	label = "lan4";
+	status = "okay";
+};
+
+&gsw_phy4 {
+	status = "okay";
+};
+
+&i2c0 {
+	status = "okay";
+
+	/*
+	 * Paged BOSA at 0x51. The generic fallback binds UX3361 and UX3363;
+	 * per-unit calibration comes from the factory UBI volume (nvmem).
+	 */
+	hg5582a_bosa: optical-front-end@51 {
+		compatible = "fiberhome,hg5x-bosa", "airoha,paged-bosa";
+		reg = <0x51>;
+		/* BURST_EN_INV zero selects active-high BEN. */
+		fiberhome,ben-active-high;
+		nvmem-cells = <&pon_calibration>;
+		nvmem-cell-names = "calibration";
+		tx-disable-gpios = <&en7581_pinctrl 38 GPIO_ACTIVE_HIGH>;
+		status = "okay";
+	};
+};
+
+&pon_pcs {
+	status = "okay";
+};
+
+&xpon_mac {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pon_pins>;
+	optical-front-end = <&hg5582a_bosa>;
+	data-path = <&gdm2>;
+	nvmem-cells = <&fiberhome_pon_serial>;
+	nvmem-cell-names = "pon-serial";
+	status = "okay";
+};
+
+&gdm2 {
+	/* XG-PON activation and service GEM state drive pon0 carrier. */
+	nvmem-cells = <&fiberhome_base_mac>;
+	nvmem-cell-names = "mac-address";
+	airoha,pon-data-path;
+	status = "okay";
+};
+
+/*
+ * No Wi-Fi module and no USB ports on this board: PCIe and USB nodes stay
+ * disabled by default, and DEVICE_PACKAGES must not pull in mt76 or USB bits.
+ */

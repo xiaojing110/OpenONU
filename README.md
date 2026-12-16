@@ -53,6 +53,7 @@ All automated cloud workflows build **Linux `7.4-rc6`** FIT images (`openonu-*-s
 | **Nokia** | XG-040G-TF (UBI) | `nokia_xg-040g-tf-ubi` | — | 1×2.5G + 3×1G + USB 3.0 + EN7572 PON |
 | **Gemtek** | XG2010G | `gemtek_xg2010g` | — | 2×10G (RTL8261N) + 1×2.5G (EN8811H) + 1×1G + EN7572 PON |
 | **FiberHome** | HG5382A | `fiberhome_hg5382a` | — | Parallel NAND + MaxLinear 2.5G PHY + `paged-bosa` |
+| **FiberHome** | HG5582A | `fiberhome_hg5582a` | — | HG5382A platform with `blue:lan-1..4` GPIO LAN LEDs + `paged-bosa` |
 | **FiberHome** | HG5585F (CT / CU) | `fiberhome_hg5585f-ct` / `-cu` | MT7916 | Parallel NAND + 2.5G + **full USB 3.0** + `paged-bosa` |
 | **FiberHome** | HG5585F (USB-SFP) | `fiberhome_hg5585f-ct-usb-sfp` / `-cu-usb-sfp` | MT7916 | Reallocates USB 3.0 SerDes lane to 2.5G `lan5` |
 | **FiberHome** | AN4475-G2 | `fiberhome_an4475-g2` | — | 2 MiB factory UBI layout + PCA953x LEDs + Realtek/Motorcomm PHY + USB 3.0 |

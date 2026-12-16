@@ -24,6 +24,7 @@ jobs:
               nokia_xg-040g-tf-ubi
               gemtek_xg2010g
               fiberhome_hg5382a
+              fiberhome_hg5582a
               fiberhome_hg5585f-ct
               fiberhome_hg5585f-cu
               fiberhome_hg5585f-ct-usb-sfp
@@ -184,6 +185,7 @@ jobs:
           - Nokia XG-040G-TF (`nokia_xg-040g-tf-ubi`)
           - Gemtek XG2010G (`gemtek_xg2010g`)
           - FiberHome HG5382A (`fiberhome_hg5382a`)
+          - FiberHome HG5582A (`fiberhome_hg5582a`)
           - FiberHome HG5585F CT/CU (`fiberhome_hg5585f-ct`, `fiberhome_hg5585f-cu`, and `-usb-sfp` variants)
           - FiberHome AN4475-G2 (`fiberhome_an4475-g2`)
           - ZNXT ZN504XG-D (`znxt_zn504xg-d`) & ZN515XG-D (`znxt_zn515xg-d`)

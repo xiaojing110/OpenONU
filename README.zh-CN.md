@@ -53,6 +53,7 @@
 | **Nokia** | XG-040G-TF (UBI) | `nokia_xg-040g-tf-ubi` | — | 1×2.5G + 3×1G + 满血 USB 3.0 + EN7572 PON |
 | **Gemtek** | XG2010G | `gemtek_xg2010g` | — | 2×10G (RTL8261N) + 1×2.5G (EN8811H) + 1×1G + EN7572 PON |
 | **FiberHome** | HG5382A | `fiberhome_hg5382a` | — | 平行 NAND + MaxLinear GPY211 2.5G + `paged-bosa` 光模块驱动 |
+| **FiberHome** | HG5582A | `fiberhome_hg5582a` | — | HG5382A 平台 + GPIO 43-46 驱动的 `blue:lan-1..4` 面板灯 + `paged-bosa` |
 | **FiberHome** | HG5585F (电信 CT / 联通 CU) | `fiberhome_hg5585f-ct` / `-cu` | MT7916 | 平行 NAND + 2.5G + **满血 USB 3.0** + `paged-bosa` |
 | **FiberHome** | HG5585F (USB-SFP) | `fiberhome_hg5585f-ct-usb-sfp` / `-cu-usb-sfp` | MT7916 | 将 USB 3.0 SerDes 通道复用为 2.5G `lan5` |
 | **FiberHome** | AN4475-G2 | `fiberhome_an4475-g2` | — | 2 MiB `factory` UBI 卷 + PCA953x 灯控 + Realtek/Motorcomm PHY + USB 3.0 |

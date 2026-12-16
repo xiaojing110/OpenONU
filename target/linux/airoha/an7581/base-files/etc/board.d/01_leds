@@ -60,6 +60,16 @@ fiberhome,an4475-g2)
 	#  - usb1/usb2 写的 usb3-port1 / usb4-port1 在本 SoC 上不存在（只有 usb1/usb2 两条根
 	#    hub），触发器根本没生效，等于把灯交给 ledpaneld 之外再加一层空绑定
 	;;
+fiberhome,hg5582a)
+	# The four panel LAN LEDs are GPIO driven (active low, GPIO 43-46), so
+	# netdev triggers are required for them to follow link / traffic. The
+	# names must match /sys/class/leds exactly and the netdev names must
+	# match the lan1..lan4 interfaces set up in 02_network.
+	ucidef_set_led_netdev "lan1" "lan1" "blue:lan-1" "lan1" "link tx rx"
+	ucidef_set_led_netdev "lan2" "lan2" "blue:lan-2" "lan2" "link tx rx"
+	ucidef_set_led_netdev "lan3" "lan3" "blue:lan-3" "lan3" "link tx rx"
+	ucidef_set_led_netdev "lan4" "lan4" "blue:lan-4" "lan4" "link tx rx"
+	;;
 fiberhome,hg5585f-ct)
 	# No GE port or USB3.0 LED on this panel.
 	ucidef_set_led_usbport "usb1" "USB 1" "blue:usb-1" "usb3-port1" "usb4-port1"

@@ -26,6 +26,8 @@ on:
 permissions:
   contents: write
   issues: write
+  pull-requests: write
+  actions: write
 
 concurrency:
   group: upstream-sync
@@ -52,6 +54,7 @@ jobs:
         id: merge
         env:
           BRANCH: ${{ github.event.repository.default_branch }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
 
@@ -86,9 +89,24 @@ jobs:
             exit 1
           fi
 
-          git push origin "HEAD:${BRANCH}"
-          echo "merged=true" >> "$GITHUB_OUTPUT"
-          echo "Merged upstream/${UPSTREAM_BRANCH} into ${BRANCH}."
+          if git push origin "HEAD:${BRANCH}"; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+            echo "Merged upstream/${UPSTREAM_BRANCH} into ${BRANCH}."
+            exit 0
+          fi
+
+          # Direct push refused (e.g. branch protection): publish the merge
+          # commit as a pull request instead of leaving it unpushed.
+          echo "::warning::Direct push to ${BRANCH} failed; opening a pull request."
+          SYNC_BRANCH="sync/upstream-$(date -u +%Y%m%d-%H%M%S)"
+          git checkout -b "${SYNC_BRANCH}"
+          git push origin "HEAD:refs/heads/${SYNC_BRANCH}"
+          gh pr create \
+            --base "${BRANCH}" \
+            --head "${SYNC_BRANCH}" \
+            --title "Merge upstream ${UPSTREAM_REPO}:${UPSTREAM_BRANCH}" \
+            --body "Automated merge of upstream ${UPSTREAM_REPO}:${UPSTREAM_BRANCH} into ${BRANCH}, keeping the fork's own commits. Review and merge."
+          echo "pr=true" >> "$GITHUB_OUTPUT"
 
       - name: Trigger firmware build
         if: steps.merge.outputs.merged == 'true' && inputs.trigger_build
@@ -148,6 +166,7 @@ jobs:
         env:
           BEHIND: ${{ steps.merge.outputs.behind }}
           MERGED: ${{ steps.merge.outputs.merged }}
+          PR: ${{ steps.merge.outputs.pr }}
           CONFLICT: ${{ steps.merge.outputs.conflict }}
         run: |
           {
@@ -158,6 +177,8 @@ jobs:
             fi
             if [ "${MERGED:-}" = "true" ]; then
               echo "- result: merged and pushed"
+            elif [ "${PR:-}" = "true" ]; then
+              echo "- result: merge prepared, direct push refused, **pull request opened**"
             elif [ "${CONFLICT:-}" = "true" ]; then
               echo "- result: **conflict**, merge aborted, issue opened"
             else

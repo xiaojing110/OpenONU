@@ -253,11 +253,13 @@ This tree is a fork: the HG5582A board support, Passwall, NPU/hw-offload default
 
 - Workflow: [`.github/workflows/sync-upstream.yml`](.github/workflows/sync-upstream.yml). It runs daily at 03:00 UTC and can be started by hand (Actions → *Sync upstream* → *Run workflow*).
 - What it does: fetches `OpenONU/OpenONU:main`, checks whether the fork is behind, runs `git merge --no-ff upstream/main` and pushes the merge commit. The fork's own commits stay in history.
+- Protected `main`: if the direct push is refused, the workflow pushes the merge commit to a `sync/upstream-<timestamp>` branch and opens a pull request instead.
 - Dry run: dispatch it with `report_only` to print how many commits you are behind/ahead without touching the branch.
 - Conflicts: the merge is aborted (nothing is pushed) and an issue lists the conflicting paths. Resolve locally with `git fetch upstream && git merge upstream/main`, keep the fork's intent (upstream's fork-specific files are usually the ones that moved), then push.
 - `GITHUB_TOKEN` pushes do **not** start other workflows, so a synced tree does not rebuild by itself — set `trigger_build` when dispatching, or run `gh workflow run build-firmware.yml` afterwards.
 - If upstream rewrites history, the merge can turn into a large diff; review the result before pushing.
 - Repository requirement: **Settings → Actions → General → Workflow permissions** must allow *Read and write* (otherwise the job-declared `contents: write` is downgraded and the push fails with 403), and Actions must be enabled on the fork.
+- GitHub disables scheduled workflows in a repository after 60 days without activity; re-enable *Sync upstream* under Actions or run it once manually after a long quiet period.
 
 ---
 

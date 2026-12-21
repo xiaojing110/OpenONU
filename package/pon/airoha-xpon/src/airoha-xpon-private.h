@@ -247,6 +247,12 @@ struct airoha_xpon_crypto_state {
 
 #define AIROHA_XPON_MAX_DATA_PATHS 32
 
+enum airoha_xpon_mcast_gem_mode {
+	AIROHA_XPON_MCAST_GEM_OFF = 0,
+	AIROHA_XPON_MCAST_GEM_ON = 1,
+	AIROHA_XPON_MCAST_GEM_AUTO = 2,
+};
+
 struct airoha_xpon_data_path_entry {
 	u16 alloc_id;
 	u16 gem_id;
@@ -270,6 +276,11 @@ struct airoha_xpon_data_path_state {
 	u16 gem_id;
 	u8 tcont;
 	bool configured;
+	/* Hardware RX gate for shared downstream multicast GEMs (Class 281). */
+	u8 multicast_gem_mode;
+	bool multicast_gem_active;
+	unsigned long multicast_idle_since;
+	unsigned int multicast_gem_toggles;
 };
 
 struct airoha_xpon {
@@ -295,6 +306,8 @@ struct airoha_xpon {
 	struct mutex ploam_lock;
 	struct work_struct start_work;
 	struct delayed_work link_work;
+	/* Polls pon_netdev->mc in auto mode to gate shared multicast GEMs hitlessly. */
+	struct delayed_work mcast_work;
 	/* Runs the line close/open that no state_lock holder can perform. */
 	struct delayed_work reopen_work;
 	struct list_head netlink_node;
@@ -345,6 +358,8 @@ struct airoha_xpon {
 
 #define AIROHA_XGPON_PLOAMD_MAX_DRAIN    20
 #define AIROHA_XPON_LINK_POLL_MS         250
+#define AIROHA_XPON_MCAST_POLL_MS        100
+#define AIROHA_XPON_MCAST_IDLE_CLOSE_MS  5000
 #define AIROHA_XPON_RETRAIN_RETRY_MS     2000
 #define AIROHA_XPON_SYNC_LOSS_CONFIRM_MS AIROHA_XPON_LINK_POLL_MS
 /* Allow 3500 ms for readiness or LOS recovery before another PMA reset. */
@@ -473,6 +488,10 @@ int airoha_xpon_replace_data_paths(
 	unsigned int count);
 int airoha_xpon_clear_data_path(struct airoha_xpon *xpon);
 void airoha_xpon_retry_data_paths(struct airoha_xpon *xpon);
+const char *airoha_xpon_mcast_gem_mode_name(u8 mode);
+u8 airoha_xpon_default_mcast_gem_mode(void);
+int airoha_xpon_set_multicast_gem_mode(struct airoha_xpon *xpon, u8 mode);
+void airoha_xpon_mcast_work(struct work_struct *work);
 void airoha_xpon_clear_tconts(struct airoha_xpon *xpon);
 unsigned int airoha_xpon_drain_ploamd(struct airoha_xpon *xpon);
 

@@ -1001,3 +1001,57 @@ msgstr "当前运行的 OAM 代理未上报该实际值。"
 
 msgid "The port count is embedded in the 26-byte ONU capabilities attribute."
 msgstr "端口数量嵌在 26 字节的 ONU 能力属性中上报。"
+
+msgid "XG-PON BWmap compatibility"
+msgstr "XG-PON BWmap 兼容策略"
+
+msgid "Driver default (AN7583=on, AN7581=off)"
+msgstr "驱动默认（AN7583 自动启用，AN7581 保持原值）"
+
+msgid "Stock filters (HWTC/FiberHome compatibility)"
+msgstr "原厂滤波基线（华为 / 烽火 OLT 兼容）"
+
+msgid "Preserve inherited filters"
+msgstr "保留继承值（关闭兼容覆写）"
+
+msgid "Save and apply, then restart the PON line or reboot. Stock filters (0x00820000) resolve O5->O2_3 deactivation loops on some Huawei/FiberHome OLTs."
+msgstr "保存应用后需重启 PON 线路或重启设备生效。原厂滤波基线（0x00820000）可解决部分华为 / 烽火 OLT 进 O5 后被踢回 O2_3 的问题。"
+
+msgid "If the ONU cannot register with a Huawei OLT, try OMCC version 0x86; for some China Unicom ALCL OLTs, try 0xb2."
+msgstr "若在华为 OLT 下无法注册，可尝试 OMCC 版本 0x86；部分中国联通贝尔/诺基亚（ALCL）OLT 可尝试 0xb2。"
+
+msgid "CTC ONU SN format"
+msgstr "CTC ONU SN 上报格式"
+
+msgid "Standard CTC 2.1/3.0 (38/54 bytes, recommended)"
+msgstr "标准 CTC 2.1/3.0（38/54 字节，默认推荐）"
+
+msgid "Short 8-byte serial (some Huawei OLTs)"
+msgstr "精简 8 字节序列号（部分华为 OLT）"
+
+msgid "Huawei 54-byte CTC identity block"
+msgstr "华为 54 字节 CTC 身份块"
+
+msgid "Format returned for CTC leaf 0xC7/0x0001. Standard CTC works with FiberHome/ZTE/China Telecom/Unicom 10G-EPON OLTs."
+msgstr "CTC 0xC7/0x0001 属性的上报格式。标准 CTC 适配烽火/中兴/电信/联通等绝大多数 10G-EPON OLT。"
+
+msgid "Huawei CTC OLT compatibility"
+msgstr "华为 CTC OLT 兼容模式"
+
+msgid "Enable Huawei CTC OLT quirks (54-byte identity block, private OUI replies, legacy profile SET ACKs)."
+msgstr "启用华为 CTC OLT 专用兼容项（54 字节身份块、私有 OUI 应答与旧版模板 SET 确认）。"
+
+msgid "Multicast GEM RX gate"
+msgstr "组播 GEM 硬件接收门控"
+
+msgid "Auto on-demand (recommended; drops idle neighbor IPTV in MAC)"
+msgstr "按需自动开关（推荐：空闲时在光猫 MAC 硬件丢弃邻居垃圾组播）"
+
+msgid "Always off (block shared multicast GEM in MAC)"
+msgstr "始终关闭（在光猫 MAC 硬件层彻底屏蔽共享组播 GEM）"
+
+msgid "Always on (for L2 STB bridge / downstream router IPTV)"
+msgstr "始终开启（适用于二层机顶盒桥接或下级路由 IPTV）"
+
+msgid "Controls hardware reception on shared OMCI Class 281 multicast GEMs (e.g. GEM 4095) without dropping PON carrier or broadband PPPoE. Auto opens the GEM within 100 ms when local IPTV proxies (rtp2httpd, omcproxy, udpxy) join a group and closes it 5 s after idle; enabling the LuCI IPTV L2 STB bridge automatically keeps it open unless set to Always off."
+msgstr "无感控制 OMCI Class 281 共享下行组播 GEM（如 GEM 4095）的硬件接收开关，切换时不掉 PON 载波、不触发宽带 PPPoE 重拨。按需自动模式会在本机代理（rtp2httpd/omcproxy/udpxy）加组后 100 ms 内硬件开启，无观看 5 秒后自动关闭；启用 LuCI IPTV 二层机顶盒桥接时会自动保持开启（除非手动设为始终关闭）。"

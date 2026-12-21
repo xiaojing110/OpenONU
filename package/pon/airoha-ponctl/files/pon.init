@@ -19,21 +19,105 @@ active_line_mode() {
 	/usr/sbin/ponctl --device "$1" mode show 2>/dev/null | sed -n 's/^active=//p'
 }
 
+apply_bwmap() {
+	local device="$1"
+	local setting="$2"
+	local dev_path="/sys/class/net/$device/xpon/xgpon_stock_bwmap"
+	local mod_path="/sys/module/airoha_xpon/parameters/xgpon_stock_bwmap"
+	local mod_val
+
+	case "$setting" in
+	default|'') mod_val="-1"; setting="default" ;;
+	0|1) mod_val="$setting" ;;
+	*)
+		logger -t pon "invalid xgpon_stock_bwmap '$setting' for '$device': use default, 0 or 1"
+		return 1
+		;;
+	esac
+
+	if [ -w "$dev_path" ]; then
+		printf '%s\n' "$setting" > "$dev_path" || {
+			logger -t pon "failed to stage xgpon_stock_bwmap='$setting' on $dev_path"
+			return 1
+		}
+	elif [ -w "$mod_path" ]; then
+		printf '%s\n' "$mod_val" > "$mod_path" || {
+			logger -t pon "failed to stage xgpon_stock_bwmap='$mod_val' on $mod_path"
+			return 1
+		}
+	elif [ "$setting" != "default" ]; then
+		logger -t pon "xgpon_stock_bwmap control not available on '$device'"
+	fi
+	return 0
+}
+
+apply_multicast_gem_rx() {
+	local device="$1"
+	local setting="$2"
+	local dev_path="/sys/class/net/$device/xpon/multicast_gem_rx"
+	local mod_path="/sys/module/airoha_xpon/parameters/multicast_gem_rx"
+	local effective mod_val iptv_en iptv_uplink
+
+	case "$setting" in
+	''|default|auto|2) setting="auto" ;;
+	off|0|no|false) setting="off" ;;
+	on|1|yes|true) setting="on" ;;
+	*)
+		logger -t pon "invalid multicast_gem_rx '$setting' for '$device': use auto, off or on"
+		return 1
+		;;
+	esac
+
+	effective="$setting"
+	if [ "$setting" = "auto" ]; then
+		iptv_en="$(uci -q get iptv.config.enabled 2>/dev/null || echo 0)"
+		iptv_uplink="$(uci -q get iptv.config.uplink 2>/dev/null || echo pon0)"
+		if [ "$iptv_en" = "1" ] && [ "$iptv_uplink" = "$device" ]; then
+			# Dedicated L2 STB bridge (igmp_snooping=0) does not populate pon0->mc.
+			effective="on"
+		fi
+	fi
+
+	case "$effective" in
+	off) mod_val="0" ;;
+	on) mod_val="1" ;;
+	*) mod_val="2" ;;
+	esac
+
+	if [ -w "$dev_path" ]; then
+		printf '%s\n' "$effective" > "$dev_path" || {
+			logger -t pon "failed to apply multicast_gem_rx='$effective' on $dev_path"
+			return 1
+		}
+	elif [ -w "$mod_path" ]; then
+		printf '%s\n' "$mod_val" > "$mod_path" || {
+			logger -t pon "failed to stage multicast_gem_rx='$mod_val' on $mod_path"
+			return 1
+		}
+	fi
+	return 0
+}
+
 apply_line() {
 	local section="$1"
 	local phase="${2:-start}"
-	local device mode serial registration macaddr current wanted state active
+	local device mode serial registration macaddr bwmap mcast_gem current wanted state active
 
 	config_get device "$section" device
 	config_get mode "$section" mode
 	config_get serial "$section" serial_number
 	config_get registration "$section" registration_id
 	config_get macaddr "$section" macaddr
+	config_get bwmap "$section" xgpon_stock_bwmap default
+	config_get mcast_gem "$section" multicast_gem_rx auto
 
 	[ -n "$device" ] || {
 		echo "xpon section '$section' has no device" >&2
 		return 1
 	}
+
+	apply_bwmap "$device" "$bwmap" || return 1
+	apply_multicast_gem_rx "$device" "$mcast_gem" || return 1
 
 	# start_mac() latches dev_addr into the EPON address table on ndo_open,
 	# so a MAC change only reaches the wire on the next line down/up cycle.

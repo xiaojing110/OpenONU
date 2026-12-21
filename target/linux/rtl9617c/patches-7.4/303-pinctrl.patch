@@ -5,6 +5,17 @@ Hook the Taurus pin controller driver, provided via files-6.18,
 into the pinctrl subsystem.
 
 Signed-off-by: lyq1996 <lyq123233@163.com>
+diff --git a/drivers/pinctrl/Makefile b/drivers/pinctrl/Makefile
+--- a/drivers/pinctrl/Makefile
++++ b/drivers/pinctrl/Makefile
+@@ -87,6 +87,7 @@ obj-y				+= nxp/
+ obj-$(CONFIG_PINCTRL_PXA)	+= pxa/
+ obj-y				+= qcom/
+ obj-$(CONFIG_PINCTRL_RTD)	+= realtek/
++obj-$(CONFIG_PINCTRL_REALTEK_TAURUS) += realtek/
+ obj-$(CONFIG_PINCTRL_RENESAS)	+= renesas/
+ obj-$(CONFIG_PINCTRL_SAMSUNG)	+= samsung/
+ obj-y				+= sophgo/
 diff --git a/drivers/pinctrl/realtek/Kconfig b/drivers/pinctrl/realtek/Kconfig
 index a156c4ef5..73c637256 100644
 --- a/drivers/pinctrl/realtek/Kconfig

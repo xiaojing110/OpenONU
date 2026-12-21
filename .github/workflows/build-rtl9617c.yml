@@ -7,6 +7,9 @@ concurrency:
   group: build-rtl9617c-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   build:
     name: Build RTL9617C Fleet (Linux 7.4 .itb)
@@ -103,10 +106,16 @@ jobs:
 
           # Hard assertions before spending build time
           assert_cfg() { grep -q "^$1$" .config || { echo "MISSING CONFIG: $1"; grep "${1%%=*}" .config || true; exit 1; }; }
+          assert_not_set() { grep -q "^# $1 is not set$" .config || ! grep -q "^$1=" .config || { echo "UNEXPECTED ENABLED CONFIG: $1"; grep "$1" .config || true; exit 1; }; }
           assert_cfg 'CONFIG_TARGET_rtl9617c_generic=y'
           assert_cfg 'CONFIG_LINUX_7_4=y'
           assert_cfg 'CONFIG_TARGET_MULTI_PROFILE=y'
           assert_cfg 'CONFIG_TARGET_PER_DEVICE_ROOTFS=y'
+          assert_cfg 'CONFIG_TARGET_INITRAMFS_COMPRESSION_XZ=y'
+          assert_cfg 'CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=1024'
+          assert_not_set 'CONFIG_KERNEL_DEBUG_INFO'
+          assert_not_set 'CONFIG_KERNEL_DEBUG_INFO_BTF'
+          assert_not_set 'CONFIG_PACKAGE_dae'
           assert_cfg 'CONFIG_PACKAGE_rtl9617c-pon-control=y'
           assert_cfg 'CONFIG_PACKAGE_rtl9617c-pe-offload=y'
           assert_cfg 'CONFIG_PACKAGE_kmod-rtl9617c-dpi=y'
@@ -132,7 +141,7 @@ jobs:
           echo "=== Verified enabled RTL9617C profiles ==="
           grep '^CONFIG_TARGET_DEVICE_rtl9617c_generic_DEVICE_.*=y$' .config
           echo "=== Verified key options ==="
-          grep -E '^(CONFIG_LINUX_7_4|CONFIG_BPF_TOOLCHAIN|CONFIG_KERNEL_DEBUG_INFO_BTF|CONFIG_PACKAGE_rtl9617c-|CONFIG_PACKAGE_kmod-rtl9617c-|CONFIG_PACKAGE_kmod-rtw89-|CONFIG_PACKAGE_kmod-nft-fullcone|CONFIG_PACKAGE_openwrt-fttr|CONFIG_PACKAGE_dae=|CONFIG_PACKAGE_tailscale=)' .config || true
+          grep -E '^(CONFIG_LINUX_7_4|CONFIG_TARGET_INITRAMFS_COMPRESSION_|CONFIG_KERNEL_DEBUG_INFO|CONFIG_PACKAGE_rtl9617c-|CONFIG_PACKAGE_kmod-rtl9617c-|CONFIG_PACKAGE_kmod-rtw89-|CONFIG_PACKAGE_kmod-nft-fullcone|CONFIG_PACKAGE_openwrt-fttr|CONFIG_PACKAGE_tailscale=)' .config || true
 
       - name: Download source packages
         run: |
@@ -144,14 +153,62 @@ jobs:
           env -u CI -u GITHUB_ACTIONS make -j$(nproc) || env -u CI -u GITHUB_ACTIONS make -j1 V=s
           df -h
 
-      - name: Collect FIT .itb firmware images
+      - name: Collect and verify FIT .itb firmware images (U-Boot window & driver gate)
         run: |
           mkdir -p release_out
           find "bin/targets/rtl9617c/generic" -maxdepth 1 -type f -name '*.itb' -exec cp -v {} release_out/ \;
           ls -lh release_out/
           COUNT=$(ls -1 release_out/*-sysupgrade.itb 2>/dev/null | wc -l)
-          echo "Built sysupgrade .itb count: $COUNT"
+          INIT_COUNT=$(ls -1 release_out/*-initramfs-recovery.itb 2>/dev/null | wc -l)
+          echo "Built sysupgrade .itb count: $COUNT, initramfs .itb count: $INIT_COUNT"
           test "$COUNT" -eq 10
+          test "$INIT_COUNT" -eq 10
+
+          # Hard gate: every .itb must fit below the 48 MiB rtl9617c-uboot
+          # unzip_src (0x05000000) -> KERNEL_LOADADDR (0x08000000) window,
+          # uncompressed kernel Image must fit below the 16 MiB (0x08000000 ->
+          # 0x09000000 NI packet memory) window, and critical Taurus drivers
+          # (including pinctrl-taurus & revB GPHY vpatch) must be linked in.
+          python3 - << 'PY'
+          import glob, gzip, os, struct
+
+          MAX_ITB = 48 * 1024 * 1024
+          MAX_KERNEL = 16 * 1024 * 1024
+
+          for p in sorted(glob.glob("release_out/*.itb")):
+              sz = os.path.getsize(p)
+              print(f"  {os.path.basename(p)}: {sz/1048576:.2f} MiB")
+              assert sz < MAX_ITB, f"IMAGE TOO LARGE FOR RTL9617C U-BOOT (>=48 MiB): {p} ({sz} bytes)"
+
+          sample = glob.glob("release_out/*pt1570_h10_ct_2p5g-squashfs-sysupgrade.itb")[0]
+          d = open(sample, "rb").read()
+          magic, totalsize, off_s, off_str, _, _, _, _, _, sz_s = struct.unpack(">10I", d[:40])
+          assert magic == 0xd00dfeed
+          def gs(o): return d[off_str+o:d.index(b"\x00", off_str+o)].decode()
+          pos = off_s; stk = []; kpos = ksz = None
+          while pos < off_s + sz_s:
+              t = struct.unpack(">I", d[pos:pos+4])[0]; pos += 4
+              if t == 1:
+                  e = d.index(b"\x00", pos); stk.append(d[pos:e].decode()); pos = (e+4)&~3
+              elif t == 2: stk.pop()
+              elif t == 3:
+                  pl, no = struct.unpack(">II", d[pos:pos+8]); pos += 8; v = d[pos:pos+pl]; pos = (pos+pl+3)&~3
+                  pn = gs(no)
+                  if stk[-1:] == ["kernel-1"]:
+                      if pn == "data-position": kpos = struct.unpack(">I", v)[0]
+                      elif pn == "data-size": ksz = struct.unpack(">I", v)[0]
+              elif t == 9: break
+          assert kpos and ksz
+          raw = gzip.decompress(d[kpos:kpos+ksz])
+          _, img_sz, _ = struct.unpack("<QQQ", raw[8:32])
+          print(f"Uncompressed Image: {len(raw)/1048576:.2f} MiB, ARM64 image_size: {img_sz/1048576:.2f} MiB (end=0x{0x08000000+img_sz:08x})")
+          assert len(raw) < MAX_KERNEL and img_sz < MAX_KERNEL, f"Kernel Image exceeds 16 MiB (0x09000000) limit: {img_sz}"
+          for sym in [b"realtek,taurus-pinctrl", b"pinctrl-taurus", b"realtek,taurus-peri-ictl",
+                      b"realtek,taurus-gpio", b"realtek,taurus-qspi", b"RTL9617C Quad GPHY",
+                      b"vpatch", b"RTL8221B", b"fitblk"]:
+              assert sym in raw, f"CRITICAL DRIVER MISSING FROM KERNEL IMAGE: {sym}"
+          print("ALL RTL9617C BINARY & U-BOOT WINDOW GATES PASSED!")
+          PY
 
       - name: Upload RTL9617C .itb firmware artifacts
         uses: actions/upload-artifact@v6
@@ -189,8 +246,13 @@ jobs:
           cat << 'NOTES' > release_notes.md
           ### OpenONU RTL9617C Firmware Build Summary
           - **Kernel**: Linux 7.4-rc6 (`target/linux/rtl9617c`, all platform drivers & patches ported from `lyq1996/rtl9617c-openwrt` + `crysister/rtl9617c-immortalwrt`)
+          - **Critical Boot & Hardware Fixes Included**:
+            - Fixed Linux 7.4 `drivers/pinctrl/Makefile` gating so `pinctrl-taurus` (`realtek,taurus-pinctrl`) is properly linked into the kernel `Image` (fixing GPIO, LEDs, Reset key, PCIe Wi-Fi, I2C/BOSA, PON, and USB probe).
+            - Enforced strict RTL9617C U-Boot memory-window compliance: every `.itb` (both `sysupgrade.itb` and `initramfs-recovery.itb`) is strictly `< 48 MiB` (below `0x08000000 - 0x05000000`) and uncompressed kernel `Image` is strictly `< 16 MiB` (below `0x09000000` NI packet memory).
+            - Synced latest upstream fixes: OEM `ca-ne` quad GPHY `revB` MCU voltage & SRAM patches (`ocp_timeout=0xff`, fixing `lan2..lan4` link negotiation on Youhua PT1570/PT1500), Winbond `W25N04KVZEIR` 512 MiB NAND geometry fix, WDS `AP_VLAN` flowtable fallback, and TYFCA1 `700 MHz` default CPU OPP.
+            - **OpenONU Platform Upgrades**: Default `net.netfilter.nf_conntrack_max=65536`, live 4-chart LuCI homepage telemetry dashboard (Real-Time Network Speed RX/TX, CPU Temperature, CPU Frequency, Memory Usage), and OpenONU theme dropdown/table layout fixes.
           - **Format**: FIT `.itb` (`-squashfs-sysupgrade.itb` and `-initramfs-recovery.itb`)
-          - **Hardware Stack**: 10G EPON / XG(S)-PON + BOSA DDMI, Dual-core 800 MHz Taroko MIPS PE0/PE1 (`pe-offload.bin` + `pe-radio.bin` WFO), RTL8852CE + RTL8192XBE AP firmware 0.27.112 + shared-LED, L2/L3 FE + TE 8-VoQ + POL1/POL2 + WRED, L2TP/PPTP/DS-Lite/6RD/macvlan hardware offload, Native ARM64 FXS, First-packet L7 DPI (`kmod-rtl9617c-dpi`), FullCone NAT (hashed O(1) + batched GC), DAE eBPF/BTF, Tailscale, WireGuard, Samba 4, OpenONU LuCI Theme + Simplified Chinese
+          - **Hardware Stack**: 10G EPON / XG(S)-PON + BOSA DDMI, Dual-core 800 MHz Taroko MIPS PE0/PE1 (`pe-offload.bin` + `pe-radio.bin` WFO), RTL8852CE + RTL8192XBE AP firmware 0.27.112 + shared-LED, L2/L3 FE + TE 8-VoQ + POL1/POL2 + WRED, L2TP/PPTP/DS-Lite/6RD/macvlan hardware offload, Native ARM64 FXS, First-packet L7 DPI (`kmod-rtl9617c-dpi`), FullCone NAT (hashed O(1) + batched GC), Tailscale, WireGuard, Samba 4, OpenONU LuCI Theme + Simplified Chinese
 
           ### Supported RTL9617C Devices (10 Profiles)
           | Profile | Board | Interfaces | Wireless / WFO | FXS / FTTR |
@@ -206,10 +268,15 @@ jobs:
           | `tianyi_tyfza1_2p5g_asic` | Tianyi TYFZA1 2.5G ASIC | 1× 2.5G + 3× GE, 10G PON | RTL8852CE + RTL8192XBE (WFO) | FXS + UMM1001M FTTR ASIC |
           | `tianyi_tyfza1_4ge_asic` | Tianyi TYFZA1 4GE ASIC | 4× GE, 10G PON | RTL8852CE + RTL8192XBE (WFO) | FXS + UMM1001M FTTR ASIC |
 
-          > **Note**: Always back up vendor calibration partitions and verify `cat /tmp/sysinfo/board_name` + `SHA256SUMS.txt` before flashing (`sysupgrade -T <image.itb>`).
+          > **Flashing Note**: Always back up vendor calibration partitions and verify `cat /tmp/sysinfo/board_name` + `SHA256SUMS.txt` before flashing (`sysupgrade -T <image.itb>`). When migrating from ImmortalWrt (`opkg`) to OpenONU (`apk`), **do NOT keep settings** (`sysupgrade -n`). For U-Boot Web Recovery (`http://192.168.0.1`), always connect to a **1G LAN port** (2.5G PHY is not active in U-Boot). Built from commit `${{ github.sha }}`.
           NOTES
           gh release create "$TAG" release_assets/* \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
+            --title "$TITLE" \
+            --notes-file release_notes.md \
+          || gh release create "$TAG" release_assets/* \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.ref_name }}" \
             --title "$TITLE" \
             --notes-file release_notes.md

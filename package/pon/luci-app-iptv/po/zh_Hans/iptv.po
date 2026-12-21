@@ -57,3 +57,30 @@ msgstr "可选。留空时使用组播 VLAN；未设置独立组播 VLAN 时使�
 
 msgid "Same as multicast traffic"
 msgstr "与组播流量相同"
+
+msgid "Enter a single 802.1p priority (0-7) or space-separated mappings such as \"0:4\" or \"0:4 1:4\"."
+msgstr "请输入单个 802.1p 优先级（0-7），或空格分隔的映射对（例如 \"0:4\" 或 \"0:4 1:4\"）。"
+
+msgid "Preserve manual network/firewall config"
+msgstr "保留手动网络/防火墙配置（不重建）"
+
+msgid "Do not overwrite /etc/config/network or /etc/config/firewall (useful when using omcproxy or custom VLAN/bridge rules). Note: reboots never rebuild existing IPTV configs automatically."
+msgstr "不覆写 /etc/config/network 与 /etc/config/firewall（适合手动配置 omcproxy 组播转发或自定义 VLAN/网桥规则的场景）。注：无论是否勾选，设备重启均不会自动重建已有配置。"
+
+msgid "Service VLAN Egress QoS (802.1p)"
+msgstr "业务 VLAN 出口 QoS（802.1p 优先级）"
+
+msgid "Optional. Required by some China Unicom / Telecom IPTV lines for authentication. Enter a single priority (0-7, maps all egress frames) or explicit netifd mappings (e.g. \"0:4\")."
+msgstr "可选。部分中国联通/电信 IPTV 线路认证要求出口 VLAN 携带 802.1p 优先级。可填单个数字（0-7，映射全部出口帧）或 netifd 映射格式（如 \"0:4\"）。"
+
+msgid "Multicast VLAN Egress QoS (802.1p)"
+msgstr "组播 VLAN 出口 QoS（802.1p 优先级）"
+
+msgid "Optional. Egress 802.1p priority mapping for the multicast VLAN device (e.g. \"4\" or \"0:4\")."
+msgstr "可选。组播 VLAN 设备的出口 802.1p 优先级映射（例如 \"4\" 或 \"0:4\"）。"
+
+msgid "IGMP VLAN Egress QoS (802.1p)"
+msgstr "IGMP 上行 VLAN 出口 QoS（802.1p 优先级）"
+
+msgid "Optional. Egress 802.1p priority mapping for the dedicated IGMP upstream VLAN device (e.g. \"4\" or \"0:4\")."
+msgstr "可选。独立 IGMP 上行 VLAN 设备的出口 802.1p 优先级映射（例如 \"4\" 或 \"0:4\"）。"

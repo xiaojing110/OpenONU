@@ -4,6 +4,29 @@ use std::io;
 
 use crate::config::{LoidPadding, Section};
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OnuSnFormat {
+    /// Standard CTC 2.1 (38-byte) / CTC 3.0 (54-byte) composite ONU SN block:
+    /// vendor_id(4) + model(4) + MAC(6) + hw_ver(8) + sw_ver(16) [+ equipment_id(16)].
+    Ctc,
+    /// Compact 8-byte ONU serial (vendor(4) + serial(4)) for Huawei OLTs that
+    /// validate only the 8-byte serial prefix in leaf 0x0001.
+    Short8,
+    /// Huawei 54-byte CTC identity block (SN(8) + MAC(6) + HW(6) + SW(13) + region(14)).
+    Huawei,
+}
+
+impl OnuSnFormat {
+    pub fn from_option(value: Option<&str>, default: Self) -> Self {
+        match value.map(str::trim) {
+            Some("ctc" | "standard") => Self::Ctc,
+            Some("short8" | "serial" | "8byte") => Self::Short8,
+            Some("huawei" | "huawei54") => Self::Huawei,
+            _ => default,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct OamConfig {
     pub operator: String,
@@ -27,6 +50,8 @@ pub struct OamConfig {
     pub auth_info: Vec<u8>,
     /// Optional raw 54-byte CTC identity block (c7/0001); overrides the fields above.
     pub identity_block: Option<Vec<u8>>,
+    /// Wire format for CTC leaf 0xC7/0x0001 (ONU SN). Defaults to standard CTC 2.1/3.0.
+    pub onu_sn_format: OnuSnFormat,
     /// Publish service_ready once CTC discovery is operational, even if the OLT
     /// never performs LOID authentication (SN/MAC-only lines).
     pub force_service_ready: bool,
@@ -57,6 +82,7 @@ impl Default for OamConfig {
             region_code: Vec::new(),
             auth_info: vec![0u8; 10],
             identity_block: None,
+            onu_sn_format: OnuSnFormat::Ctc,
             force_service_ready: false,
             huawei_compat: false,
             active_serial_number: None,
@@ -132,6 +158,8 @@ impl OamConfig {
         {
             config.huawei_compat = matches!(value, "1" | "true" | "yes" | "on");
         }
+        config.onu_sn_format =
+            OnuSnFormat::from_option(section.option("onu_sn_format"), config.onu_sn_format);
         config.loid_padding =
             LoidPadding::from_option(section.option("loid_padding"), config.loid_padding);
 
